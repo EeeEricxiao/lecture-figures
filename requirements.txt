@@ -1,0 +1,6 @@
+# PDF 渲染（pdfpages.py）。多数系统要单独装，标准库没有
+pymupdf>=1.24
+# 图片处理（gallery.py）：裁边、去重、缩放
+Pillow>=10.0
+# gallery.py 的感知哈希用（可选，缺了会退化到简单去重）
+imagehash>=4.3
