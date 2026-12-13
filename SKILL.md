@@ -19,9 +19,9 @@ whenToUse: 用户要求给某门课的讲义/题册补图、抱怨复习资料�
 
 ## 二、图源优先级（必须按此顺序，不许跳级）
 
-**第 1 步：翻本地课件。** 先在课程目录里找 `*.pdf / *.ppt / *.pptx`，也顺手扫 `~/Downloads`、`~/专业课文件/<学期>/`、班级群下载目录：
+**第 1 步：翻本地课件。** 先在课程目录里找 `*.pdf / *.ppt / *.pptx`，也顺手扫下载目录、课程文件夹、班级群下载目录：
 ```bash
-find ~/专业课文件/<学期>/<课程> ~/Downloads -maxdepth 2 \( -iname "*.pdf" -o -iname "*.pptx?" \) | grep -v 期末复习
+find ~/课程资料/<课程> ~/Downloads -maxdepth 2 \( -iname "*.pdf" -o -iname "*.pptx?" \) | grep -v 期末复习
 ```
 有课件就**用课件做主体**——矢量线条锐利、无播放器 UI、无遮挡、有文本层能直接搜页码定位、不依赖网络。这是最高优先级，几乎不用截图。
 
@@ -64,7 +64,7 @@ find ~/专业课文件/<学期>/<课程> ~/Downloads -maxdepth 2 \( -iname "*.pd
 
 **③ 确认没有课件，才用平台截图**
 ```bash
-python3 scripts/fetch_ppt.py --tecl-id 158288 --out /tmp/fig/all --seu-dir ~/Documents/deepseek-harness/seu-lecture-notes
+python3 scripts/fetch_ppt.py --tecl-id 158288 --out /tmp/fig/all --seu-dir <seu-lecture-notes 仓库路径>
 ```
 产出 `<date>_<cid>_<idx>_<seek>.jpg` + `index.json`（含 `ocr`、`seek`、`cid`、`date`）。
 > **必须传课次 id（record 的 `id` 字段）给 `seu.get_ppt`**，不是 record 的 `courseId`——传错会全部 `HTTP Error 500`。图片 URL 在 `dncvsvod.seu.edu.cn`，**不需要 cookie**，urllib 直接下。
@@ -136,7 +136,8 @@ python3 scripts/insert_figures.py --map map.json --base /path/to/src
 ### Step 6　构建
 ```bash
 pandoc -f markdown x.md -o x.docx --toc --toc-depth=2
-python3 "/Users/eric/专业课文件/大二上学期/学习总控/课堂录播/源文件/机械原理/mkpdf.py" x.md x.pdf
+python3 seu.py render x.md --pdf          # 若配套了 seu-lecture-notes，直接用它的 render
+#  或任意 md→html→Chrome --print-to-pdf 脚本，关键是下面的 CSS
 ```
 > **四个必踩的坑**：
 > ① md 里出现裸 `^---$`（列表项或引用块后面的分隔线）会被 pandoc 当成 YAML front matter，报 `Error parsing YAML metadata ... did not find expected comment or line break`、`exit status 64`。**全量替换成 `* * *`**（各文件常见几处到几十处，别漏）。
