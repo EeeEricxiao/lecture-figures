@@ -180,12 +180,21 @@ python3 scripts/verify.py --md x.md --base /path/to/src
 - 脚本 → 同目录 `配图脚本/`（或本 skill 的 `scripts/`）
 - 图 → 交付目录 `图/`
 - 飞书覆盖式更新：`drive +import` 得新 token → `wiki +move` → `drive permission.public patch --yes` → 删旧 node → `drive +update-title --as user --token <wiki node_token> --type wiki`（**中文标题走 import 会乱码，必须事后改**）
+- **含公式的文档必须用 md 导入，不能用 docx 导入**：`drive +import --file x.md --type docx`。
+  用 docx（pandoc 生成的 OMML）导入，**公式会被飞书整个丢掉**，块里只剩空格，
+  正文读起来是断句。md 导入则成为 `equation` 元素、渲染正常。
+  验证要数块 JSON 的 `"equation"` 个数（**不是 `block_type==16`**，那是独立公式块）：
+  `lark-cli api GET /open-apis/docx/v1/documents/<token>/blocks --params '{"page_size":500}' --as user`
+- **md 表格里数学段内的裸 `|` 会被当成列分隔符，整张表被吃**（33 张表只剩 28 张）：
+  `$|H|$` → `$\vert{}H\vert{}$`（**必须带 `{}`**，否则 `\vertH` 是非法控制序列）。
+  排查按 `$` 切分、奇数下标才是数学段，别用整行正则（会误伤表格分隔符）。
 - 更新 `进度与技术档案.md`
 
 **飞书三个参数坑（都报过错）**：
 - `drive +import` **不接受 allowlist 外的绝对路径**，报 `unsafe file path: ... is outside the built-in allowlist`。**先 `cd` 到文件所在目录，用相对路径** `--file "./x.docx"`。
 - `drive +delete` 的参数是 **`--file-token`**（不是 `--token`）；`wiki +node-delete` 的参数是 **`--node-token`**。
-- `wiki +node-list --parent-node-token` 列子节点**经常返回空**，别拿它判存在性；`wiki` 没有 `+node-children` 子命令。要确认导入结果就 `lark-cli docs +fetch --as user --doc <token>` 数 `image`。
+- `wiki +node-list --space-id my_library --parent-node-token <节点>` 列子节点**要同时给 `--space-id`**，否则返回空；`wiki` 没有 `+node-children` 子命令。查公式用上面的 block API，查图可用 `lark-cli docs +fetch --as user --doc <token>` 数 `image`。
+- ⚠️ **覆盖式更新的参数别串位**：`+move` 要的是**新的 obj-token**，`+node-delete` 要的是**旧的 node-token**。这两个一旦写反，会把刚建好的东西删掉、或者删错节点（实测踩过一次：把新文档的 token 当旧节点传给了 `node-delete`）。建议写成固定顺序的函数并传命名参数。
 
 ## 四、常见死路
 
