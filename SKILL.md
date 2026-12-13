@@ -17,6 +17,25 @@ whenToUse: 用户要求给某门课的讲义/题册补图、抱怨复习资料�
 5. **一图一文件**。同一张图在多处引用就重复引用同一个路径，不要复制多份。
 6. **文件名能认出来**：`图<章>-<序号>_<内容>.png`，放交付目录下的 `图/`。禁止 `image1.png`、`截图.png`。
 
+7. **公式必须跑 `mathcheck.py`，不绿不许交付。**（2026-12-13 加的硬性要求——此前电工电子、机械力学六份资料的公式**全是乱的**，而且两条路各自静默失败、打开 docx 看还是好的，肉眼和"打开 docx 检查"都发现不了。详见 README「踩坑」与 SKILL Step 6 坑④。）
+
+   ```bash
+   /opt/anaconda3/bin/python3 scripts/mathcheck.py \
+       --dir /path/to/期末复习 \
+       --feishu "<docx token>=/path/to/讲义.md"
+   ```
+
+   它同时扫四样，任何一样不是 0 就退出码 1：
+
+   | 查什么 | 不通过意味着 | 修法 |
+   |---|---|---|
+   | md 数学段内的裸 `\|` | 飞书导入会把整张表吃掉 | 改 `$\vert{}H\vert{}$`（**必须带 `{}`**） |
+   | PDF 里的原始 LaTeX 残留 | pandoc 没加 `--mathml`，PDF 印的是乱码 | 构建命令补 `--mathml` 重出 PDF |
+   | docx 里的字面 LaTeX | 公式没转成对象 | 同上，并检查 pandoc 参数 |
+   | 飞书公式元素数（对源 md 交叉比对） | 文档是用 docx 导入的，公式被整个丢掉 | 改用 `--file x.md --type docx` 重传 |
+
+   > **为什么飞书那项必须带源 md 交叉比对**：公式被整份丢掉时，文档里可能连一个"断句"痕迹都没有（`行内：电流 $i=...$ 单位 A。` 丢了公式只剩 `行内：电流  单位 A。`），只靠"公式位缺口"启发式会把坏的判成好的——实测踩过。写成 `--feishu "<token>=<源md>"` 才准。
+
 ## 二、图源优先级（必须按此顺序，不许跳级）
 
 **第 1 步：翻本地课件。** 先在课程目录里找 `*.pdf / *.ppt / *.pptx`，也顺手扫下载目录、课程文件夹、班级群下载目录：
@@ -161,6 +180,8 @@ python3 seu.py render x.md --pdf          # 若配套了 seu-lecture-notes，直
 ### Step 7　校验（缺一不可）
 ```bash
 python3 scripts/verify.py --md x.md --base /path/to/src
+python3 scripts/mathcheck.py --dir /path/to/期末复习 \
+    --feishu "<docx token>=/path/to/讲义.md"     # ← 公式，硬标准第 7 条
 ```
 - md 里每个图片路径都存在 → **缺失必须 0**
 - docx 里 `image` 数量 == md 引用数：`lark-cli docs +fetch --as user --doc <token>` 后数 `image`（flag 是 `--doc`）
