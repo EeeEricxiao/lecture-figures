@@ -19,9 +19,9 @@ whenToUse: 用户要求给某门课的讲义/题册补图、抱怨复习资料�
 
 ## 二、图源优先级（必须按此顺序，不许跳级）
 
-**第 1 步：翻本地课件。** 先在课程目录里找 `*.pdf / *.ppt / *.pptx`，也顺手扫下载目录、课程文件夹、班级群下载目录：
+**第 1 步：翻本地课件。** 先在课程目录里找 `*.pdf / *.ppt / *.pptx`，也顺手扫 `~/Downloads`、`~/专业课文件/<学期>/`、班级群下载目录：
 ```bash
-find ~/课程资料/<课程> ~/Downloads -maxdepth 2 \( -iname "*.pdf" -o -iname "*.pptx?" \) | grep -v 期末复习
+find ~/专业课文件/<学期>/<课程> ~/Downloads -maxdepth 2 \( -iname "*.pdf" -o -iname "*.pptx?" \) | grep -v 期末复习
 ```
 有课件就**用课件做主体**——矢量线条锐利、无播放器 UI、无遮挡、有文本层能直接搜页码定位、不依赖网络。这是最高优先级，几乎不用截图。
 
@@ -64,7 +64,7 @@ find ~/课程资料/<课程> ~/Downloads -maxdepth 2 \( -iname "*.pdf" -o -iname
 
 **③ 确认没有课件，才用平台截图**
 ```bash
-python3 scripts/fetch_ppt.py --tecl-id 158288 --out /tmp/fig/all --seu-dir <seu-lecture-notes 仓库路径>
+python3 scripts/fetch_ppt.py --tecl-id 158288 --out /tmp/fig/all --seu-dir ~/Documents/deepseek-harness/seu-lecture-notes
 ```
 产出 `<date>_<cid>_<idx>_<seek>.jpg` + `index.json`（含 `ocr`、`seek`、`cid`、`date`）。
 > **必须传课次 id（record 的 `id` 字段）给 `seu.get_ppt`**，不是 record 的 `courseId`——传错会全部 `HTTP Error 500`。图片 URL 在 `dncvsvod.seu.edu.cn`，**不需要 cookie**，urllib 直接下。
@@ -136,13 +136,26 @@ python3 scripts/insert_figures.py --map map.json --base /path/to/src
 ### Step 6　构建
 ```bash
 pandoc -f markdown x.md -o x.docx --toc --toc-depth=2
-python3 seu.py render x.md --pdf          # 若配套了 seu-lecture-notes，直接用它的 render
-#  或任意 md→html→Chrome --print-to-pdf 脚本，关键是下面的 CSS
+python3 "/Users/eric/专业课文件/大二上学期/学习总控/课堂录播/源文件/机械原理/mkpdf.py" x.md x.pdf
 ```
-> **三个必踩的坑**：
+> **四个必踩的坑**：
 > ① md 里出现裸 `^---$`（列表项或引用块后面的分隔线）会被 pandoc 当成 YAML front matter，报 `Error parsing YAML metadata ... did not find expected comment or line break`、`exit status 64`。**全量替换成 `* * *`**（各文件常见几处到几十处，别漏）。
 > ② `mkpdf.py` 的 CSS 若沿用 pandoc 默认 `max-width: 36em`（351pt），A4 有 182mm 可用却只用 124mm，图会小到看不清。**必须是 `max-width: 46em`**，并加 `img{max-width:100%;max-height:190mm;page-break-inside:avoid}`。改完量一下：图宽应 ≥ 350pt（实测达标是 448pt）。
 > ③ **LaTeX 里的 `\mu` 之类命中 pandoc 数学解析的边界**：`\text{ \mu V}` 会报 `Could not convert TeX math ... unexpected "\\"`。改成 `\ \mu\text{V}`（单位放 `\text{}` 外）。这也是"飞书不认 LaTeX"之外的另一个理由——**能不用 LaTeX 就写纯文本**。
+> ④ ⚠️ **pandoc 必须加 `--mathml`，否则 PDF 里公式全是原始 LaTeX 乱码**（2026-12-13 才发现，此前 机械力学I + 电工电子 两门课的 PDF 全坏了）。
+>    pandoc 默认的数学处理器**只能转简单式子**（`u=Ri`、`x^2`、`\alpha` 没问题），
+>    遇到 `\frac` `\dfrac` `\tfrac` `\sqrt` `\begin{aligned}` 就转不了——
+>    **只往 stderr 打一条警告、退出码仍是 0**，然后把原始 LaTeX 原样写进 HTML，
+>    PDF 上就印出 `$i=\dfrac{\mathrm{d}q}{\mathrm{d}t}$` 这种东西给考生看
+>    （`\text{总}` 里的反斜杠还会被吃掉，渲染成 ` ext{总}`）。
+>    ```bash
+>    pandoc x.md -f markdown -t html5 -s --mathml -o x.html   # ← 关键
+>    ```
+>    用 `--mathml`（不是 `--katex`/`--mathjax`：那两个要联网拉 CDN，离线打 PDF 会失败）；
+>    MathML 是 Chrome 109+ 原生的，无外部依赖。**同时必须把 stderr 抓出来显式报警**，
+>    因为退出码 0 让 `check=True` 完全拦不住（这是它能潜伏这么久的原因）。
+>    **docx 那条路是好的**——pandoc 内部 TeX→OMML 转换器更强，公式全对。
+>    所以"打开 docx 看一眼"永远发现不了这个 bug，**只有 PDF 坏**，而 PDF 正是要打印去考场的那个。
 
 ### Step 7　校验（缺一不可）
 ```bash
@@ -151,6 +164,14 @@ python3 scripts/verify.py --md x.md --base /path/to/src
 - md 里每个图片路径都存在 → **缺失必须 0**
 - docx 里 `image` 数量 == md 引用数：`lark-cli docs +fetch --as user --doc <token>` 后数 `image`（flag 是 `--doc`）
 - PDF 里图宽 ≥ 350pt（`pdftotext` 没有就用 PyMuPDF 量 `get_images` 的显示矩形）
+- **PDF 里没有原始 LaTeX 残留**（`\frac` `\dfrac` `$...$` `\begin{`）——**必须扫，这是唯一能发现"公式乱码"的一步**：
+  ```python
+  import fitz, re
+  pat = re.compile(r"\\[a-zA-Z]{2,}|\$[^$]{2,}\$|\\begin\{")
+  for line in "".join(p.get_text() for p in fitz.open("x.pdf")).split("\n"):
+      if pat.search(line): print("乱码:", line[:80])
+  ```
+  有输出就说明构建时漏了 `--mathml`，**必须重出 PDF 并把飞书那份也换掉**。
 - 抽查 5 张图，确认没有黑边残留、不是空帧、不是"回收站/WPS/腾讯会议"那种桌面图标截图（那说明这节课根本没放 PPT）
 - 每道例题都有图：题号清单逐条对
 
@@ -170,7 +191,7 @@ python3 scripts/verify.py --md x.md --base /path/to/src
 
 - **看不到图就无法目视校验**。别硬撑，用文本证据（页码文字、OCR、图注）交叉验证，并在交付时向用户说明这一点。
 - **OCR / 转写里有错别字**（"立题"=例题、"工图"=工程图学、"自所"=自锁、"复合脚链"=复合铰链），搜索时用多个变体。
-- **`/private/tmp` 会被系统清空**：模型缓存、pip 装的包、渲染出的 PNG 都可能一夜消失（实测 pip 装的依赖目录里一批 `.py` 被删、模型缓存里的权重变 0 字节）。**大件（模型、图库、渲染页）要么放 `~/SEU课堂/` 下，要么接受重来**；脚本本身在 skill 里，不受影响。大件尽量放不会被清的地方；小脚本重建即可。
+- **`/private/tmp` 会被系统清空**：模型缓存、pip 装的包、渲染出的 PNG 都可能一夜消失（实测 `/private/tmp/asrl2` 里一批 `.py` 被删、`/private/tmp/hfcache` 的 whisper 模型变 0 字节）。**大件（模型、图库、渲染页）要么放 `~/SEU课堂/` 下，要么接受重来**；脚本本身在 skill 里，不受影响。重建 pip 环境：`/opt/anaconda3/bin/python3 -m pip install --target /private/tmp/asrl2 faster-whisper==1.2.1 imageio-ffmpeg`（依赖冲突 warning 可忽略）。
 - **`pdftoppm`/`gs`/`mutool`/`convert` 在本机都不存在**，`sips` 只能单页 PDF→PNG。PDF 渲染只走 PyMuPDF（anaconda python）。
 - **课件页文本为空**不代表没有幻灯片：有些课老师用桌面软件讲，抓到的 OCR 是桌面图标文字——这种直接放弃截图源，改用录屏帧或干脆不配。
 - **OCR 里有错别字**（"立题"=例题、"工图"=工程图学），搜索时用多个变体。
